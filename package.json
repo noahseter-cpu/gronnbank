@@ -1,0 +1,25 @@
+{
+  "name": "gronnbank-brukerstotte",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Brukerstøttesystem for GrønnBank AS",
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:admin": "vite --mode admin",
+    "build": "vite build",
+    "start": "node start-local.js",
+    "server": "node app/server.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.1.1",
+    "vite": "8.3.0"
+  }
+}

@@ -1,0 +1,187 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { request } from './api.js';
+import { formatDate, ticketReference } from './ticketFormat.js';
+import { ticketStatuses } from './ticketStatuses.js';
+import Header from './Header.jsx';
+import TicketDialog from './TicketDialog.jsx';
+
+function Support({ onSessionEnded }) {
+  const [view, setView] = useState('new');
+  const [tickets, setTickets] = useState([]);
+  const [search, setSearch] = useState('');
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [sending, setSending] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const findHeading = useRef(null);
+
+  useEffect(() => {
+    if (view !== 'find') return;
+
+    const controller = new AbortController();
+    async function loadTickets() {
+      try {
+        const records = await request('/api/tickets', { signal: controller.signal });
+        if (!controller.signal.aborted) setTickets(records);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error.status === 401) onSessionEnded('Økten er utløpt. Åpne brukerstøtten på nytt.');
+        else setLoadError('Kunne ikke hente sakene dine. Prøv igjen.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+
+    loadTickets();
+    return () => controller.abort();
+  }, [view, loadAttempt, onSessionEnded]);
+
+  useEffect(() => {
+    if (notice && view === 'find') findHeading.current?.focus();
+  }, [notice, view]);
+
+  function showNewTicket() {
+    setNotice('');
+    setFormError('');
+    setView('new');
+  }
+
+  function showTickets() {
+    setLoadError('');
+    setLoading(true);
+    setView('find');
+    setLoadAttempt((previous) => previous + 1);
+  }
+
+  async function submitTicket(event) {
+    event.preventDefault();
+    if (sending) return;
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setSending(true);
+    setFormError('');
+    try {
+      const ticket = await request('/api/tickets', { method: 'POST', data: fields });
+      setSearch('');
+      setNotice(`Sak ${ticketReference(ticket)} er opprettet.`);
+      showTickets();
+    } catch (error) {
+      if (error.status === 401) onSessionEnded('Økten er utløpt. Åpne brukerstøtten på nytt.');
+      else setFormError(error.status ? error.message : 'Kunne ikke sende saken. Prøv igjen.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const query = search.trim().toLocaleLowerCase('nb-NO');
+  const matchingTickets = tickets.filter((ticket) => {
+    const searchable = `${ticket.title} ${ticket.id} ${ticketReference(ticket)}`;
+    return searchable.toLocaleLowerCase('nb-NO').includes(query);
+  });
+
+  return (
+    <>
+      <Header client />
+      <main className="support-page" aria-labelledby="support-title">
+        <div className="support-layout">
+          <section className="support-intro">
+            <div>
+              <h1 id="support-title">Hva trenger du hjelp med?</h1>
+              <p>Meld inn et IT-problem. Du får et saksnummer og kan følge statusen her.</p>
+            </div>
+            <div className="support-note">
+              <h2>Bruk fiktive opplysninger</h2>
+              <p>Velg et oppdiktet navn. Hold passord og kundeopplysninger utenfor saken.</p>
+            </div>
+          </section>
+
+          <section className="support-work" aria-labelledby="support-work-title">
+            <div className="support-switch" role="group" aria-label="Velg oppgave">
+              <button type="button" aria-pressed={view === 'new'} onClick={showNewTicket} disabled={sending}>Ny sak</button>
+              <button type="button" aria-pressed={view === 'find'} onClick={showTickets} disabled={sending}>Finn sak</button>
+            </div>
+
+            {view === 'new' ? (
+              <>
+                <h2 id="support-work-title">Meld inn en sak</h2>
+                <form className="support-form" onSubmit={submitTicket}>
+                  <fieldset disabled={sending}>
+                    <label htmlFor="support-ticket-reporter">Meldt av</label>
+                    <input id="support-ticket-reporter" name="reporter" maxLength={100} placeholder="Fiktivt navn" required />
+
+                    <label htmlFor="support-ticket-title">Tittel</label>
+                    <input id="support-ticket-title" name="title" maxLength={120} placeholder="For eksempel Skriveren svarer ikke" required />
+
+                    <label htmlFor="support-ticket-description">Beskrivelse</label>
+                    <textarea id="support-ticket-description" name="description" rows={4} maxLength={2000} placeholder="Hva skjedde, og hva har du prøvd?" required />
+
+                    <label htmlFor="support-ticket-priority">Prioritet</label>
+                    <select id="support-ticket-priority" name="priority" defaultValue="Normal">
+                      <option>Lav</option>
+                      <option>Normal</option>
+                      <option>Høy</option>
+                    </select>
+                    {formError && <p className="message error" role="alert">{formError}</p>}
+                    <button className="button button-primary" type="submit" disabled={sending}>
+                      {sending ? 'Sender saken …' : 'Send inn sak'}
+                    </button>
+                  </fieldset>
+                </form>
+              </>
+            ) : (
+              <>
+                <h2 id="support-work-title" tabIndex={-1} ref={findHeading}>Mine saker</h2>
+                {notice && <p className="message" role="status">{notice}</p>}
+                <label htmlFor="support-search">Søk på saksnummer eller tittel</label>
+                <input id="support-search" type="search" placeholder="For eksempel #001" value={search} onChange={(event) => setSearch(event.target.value)} />
+                {loading && <p className="support-list-message" role="status">Laster sakene dine …</p>}
+                {loadError && <p className="message error" role="alert">{loadError}</p>}
+                {!loading && !loadError && matchingTickets.length === 0 && (
+                  <p className="support-list-message" role="status">
+                    {query ? 'Ingen saker passer med søket.' : 'Du har ingen saker ennå.'}
+                  </p>
+                )}
+                {!loading && !loadError && matchingTickets.length > 0 && (
+                  <ul className="support-cases" aria-label="Søkeresultater">
+                    {matchingTickets.map((ticket) => {
+                      const status = ticketStatuses.find((item) => item.value === ticket.status);
+                      return (
+                        <li key={ticket.id}>
+                          <button type="button" onClick={() => setSelectedTicket(ticket)}>
+                            <span className="support-case-text">
+                              <span className="support-case-title">{ticket.title}</span>
+                              <span className="support-case-meta">
+                                {ticketReference(ticket)} <time dateTime={ticket.updatedAt}>{formatDate(ticket.updatedAt)}</time>
+                              </span>
+                            </span>
+                            <span className={`pill ${status?.style || ''}`}>{ticket.status}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <button className="button button-secondary support-refresh" type="button" onClick={showTickets} disabled={loading}>
+                  {loadError ? 'Prøv igjen' : 'Oppdater listen'}
+                </button>
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+      {selectedTicket && (
+        <TicketDialog ticket={selectedTicket} isAdmin={false} onDismiss={() => setSelectedTicket(null)} />
+      )}
+    </>
+  );
+}
+
+export default Support;
+
+/*
+view velger mellom skjemaet og lista. showTickets henter de nyeste sakene fra serveren.
+submitTicket sender skjemaet, viser saksnummeret og åpner lista.
+matchingTickets finner egne saker på tittel eller saksnummer. Serveren velger hvilke saker klienten får.
+*/

@@ -1,0 +1,20 @@
+node_modules/
+node_modules_partial_*/
+app/public/
+app/data/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.dump
+
+# Lokale skjermbilder, notater og gamle VM-filer
+/bevis/
+/INSTALLASJONSLOGG.md
+/send-pakke.cjs
+/drift/opprett-vmer.ps1
+/drift/sett-vm-nett.ps1
+/drift/test-gjest.sh
+/drift/nett/*
+!/drift/nett/gb-app01.yaml

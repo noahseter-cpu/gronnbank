@@ -1,0 +1,21 @@
+[Unit]
+Description=GrønnBank brukerstøtte
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=gronnbank
+WorkingDirectory=/opt/gronnbank
+Environment=PORT=3000
+Environment=ADMIN_PORT=3001
+Environment=PGHOST=/var/run/postgresql
+Environment=PGUSER=gronnbank
+Environment=PGDATABASE=gronnbank
+EnvironmentFile=-/etc/gronnbank/admin.env
+ExecStart=/opt/gronnbank/bin/node /opt/gronnbank/server.js
+StateDirectory=gronnbank
+StateDirectoryMode=0700
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
