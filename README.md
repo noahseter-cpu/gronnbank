@@ -29,6 +29,8 @@ Klientsiden ligger på `http://127.0.0.1:3000`, og adminsiden ligger på `http:/
 
 Kjør `npm ci` og bruk `npm run dev` for klientsiden eller `npm run dev:admin` for adminsiden. `npm run build` oppdaterer nettsiden i `app/public`. React-koden ligger i `src/`. Serveren er i `app/server.js`, og databasekoden i `app/tickets.js`.
 
+Stjernebakgrunnen på klientsiden bruker bilder fra [Nortivo](https://nortivo.no/). Animasjonene følger innstillingen for redusert bevegelse. Lisensen til skrifttypen Inter ligger i [src/assets](src/assets/OFL-Inter.txt).
+
 ## Fra GitHub til Ubuntu
 
 Jeg henter koden fra [GrønnBank på GitHub](https://github.com/noahseter-cpu/gronnbank). På en maskin med Node.js 24 LTS bygger jeg nettsiden fra prosjektmappa.

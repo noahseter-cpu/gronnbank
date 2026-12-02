@@ -12,6 +12,12 @@ const useSecureCookie = process.env.COOKIE_SECURE === '1';
 const sessionSeconds = 2 * 60 * 60;
 const priorities = ['Lav', 'Normal', 'Høy'];
 const activeStatuses = ['Åpen', 'Pågår', 'Løst'];
+const assetTypes = {
+  css: 'text/css; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  webp: 'image/webp',
+  woff2: 'font/woff2',
+};
 
 const sessions = new Map();
 
@@ -119,7 +125,7 @@ async function handleRequest(req, res, role) {
     res.writeHead(302, { Location: '/admin' });
     return res.end();
   }
-  const asset = pathname.match(/^\/assets\/([\w-]+\.(js|css))$/);
+  const asset = pathname.match(/^\/assets\/([\w-]+\.(js|css|webp|woff2))$/);
   const page = role === 'admin' ? '/admin' : '/';
   if (method === 'GET' && (pathname === page || asset)) {
     const file = asset ? path.join('assets', asset[1]) : 'index.html';
@@ -131,8 +137,8 @@ async function handleRequest(req, res, role) {
       const message = asset ? 'Filen finnes ikke.' : 'Bygg React-appen med npm run build først.';
       return sendJson(res, asset ? 404 : 503, { error: message });
     }
-    const type = !asset ? 'text/html' : asset[2] === 'css' ? 'text/css' : 'text/javascript';
-    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` });
+    const type = asset ? assetTypes[asset[2]] : 'text/html; charset=utf-8';
+    res.writeHead(200, { 'Content-Type': type });
     return res.end(content);
   }
   if (!pathname.startsWith('/api/')) {

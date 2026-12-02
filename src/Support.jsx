@@ -3,6 +3,7 @@ import { request } from './api.js';
 import { formatDate, ticketReference } from './ticketFormat.js';
 import { ticketStatuses } from './ticketStatuses.js';
 import Header from './Header.jsx';
+import SupportBackdrop from './SupportBackdrop.jsx';
 import TicketDialog from './TicketDialog.jsx';
 
 function Support({ onSessionEnded }) {
@@ -85,90 +86,94 @@ function Support({ onSessionEnded }) {
     <>
       <Header client />
       <main className="support-page" aria-labelledby="support-title">
-        <div className="support-layout">
-          <section className="support-intro">
-            <div>
-              <h1 id="support-title">Hva trenger du hjelp med?</h1>
-              <p>Meld inn et IT-problem. Du får et saksnummer og kan følge statusen her.</p>
-            </div>
-            <div className="support-note">
-              <h2>Bruk fiktive opplysninger</h2>
-              <p>Velg et oppdiktet navn. Hold passord og kundeopplysninger utenfor saken.</p>
-            </div>
-          </section>
+        <section className="support-intro">
+          <SupportBackdrop />
+          <div className="support-hero-copy">
+            <h1 id="support-title">Hva trenger du hjelp med?</h1>
+            <p>Meld inn et IT-problem. Du får et saksnummer og kan følge statusen her.</p>
+          </div>
+        </section>
 
+        <div className="support-layout">
           <section className="support-work" aria-labelledby="support-work-title">
             <div className="support-switch" role="group" aria-label="Velg oppgave">
               <button type="button" aria-pressed={view === 'new'} onClick={showNewTicket} disabled={sending}>Ny sak</button>
               <button type="button" aria-pressed={view === 'find'} onClick={showTickets} disabled={sending}>Finn sak</button>
             </div>
 
-            {view === 'new' ? (
-              <>
-                <h2 id="support-work-title">Meld inn en sak</h2>
-                <form className="support-form" onSubmit={submitTicket}>
-                  <fieldset disabled={sending}>
-                    <label htmlFor="support-ticket-reporter">Meldt av</label>
-                    <input id="support-ticket-reporter" name="reporter" maxLength={100} placeholder="Fiktivt navn" required />
+            <div className="support-view" key={view}>
+              {view === 'new' ? (
+                <>
+                  <h2 id="support-work-title">Meld inn en sak</h2>
+                  <form className="support-form" onSubmit={submitTicket}>
+                    <fieldset disabled={sending}>
+                      <label htmlFor="support-ticket-reporter">Meldt av</label>
+                      <input id="support-ticket-reporter" name="reporter" maxLength={100} placeholder="Fiktivt navn" required />
 
-                    <label htmlFor="support-ticket-title">Tittel</label>
-                    <input id="support-ticket-title" name="title" maxLength={120} placeholder="For eksempel Skriveren svarer ikke" required />
+                      <label htmlFor="support-ticket-title">Tittel</label>
+                      <input id="support-ticket-title" name="title" maxLength={120} placeholder="For eksempel Skriveren svarer ikke" required />
 
-                    <label htmlFor="support-ticket-description">Beskrivelse</label>
-                    <textarea id="support-ticket-description" name="description" rows={4} maxLength={2000} placeholder="Hva skjedde, og hva har du prøvd?" required />
+                      <label htmlFor="support-ticket-description">Beskrivelse</label>
+                      <textarea id="support-ticket-description" name="description" rows={4} maxLength={2000} placeholder="Hva skjedde, og hva har du prøvd?" required />
 
-                    <label htmlFor="support-ticket-priority">Prioritet</label>
-                    <select id="support-ticket-priority" name="priority" defaultValue="Normal">
-                      <option>Lav</option>
-                      <option>Normal</option>
-                      <option>Høy</option>
-                    </select>
-                    {formError && <p className="message error" role="alert">{formError}</p>}
-                    <button className="button button-primary" type="submit" disabled={sending}>
-                      {sending ? 'Sender saken …' : 'Send inn sak'}
-                    </button>
-                  </fieldset>
-                </form>
-              </>
-            ) : (
-              <>
-                <h2 id="support-work-title" tabIndex={-1} ref={findHeading}>Mine saker</h2>
-                {notice && <p className="message" role="status">{notice}</p>}
-                <label htmlFor="support-search">Søk på saksnummer eller tittel</label>
-                <input id="support-search" type="search" placeholder="For eksempel #001" value={search} onChange={(event) => setSearch(event.target.value)} />
-                {loading && <p className="support-list-message" role="status">Laster sakene dine …</p>}
-                {loadError && <p className="message error" role="alert">{loadError}</p>}
-                {!loading && !loadError && matchingTickets.length === 0 && (
-                  <p className="support-list-message" role="status">
-                    {query ? 'Ingen saker passer med søket.' : 'Du har ingen saker ennå.'}
-                  </p>
-                )}
-                {!loading && !loadError && matchingTickets.length > 0 && (
-                  <ul className="support-cases" aria-label="Søkeresultater">
-                    {matchingTickets.map((ticket) => {
-                      const status = ticketStatuses.find((item) => item.value === ticket.status);
-                      return (
-                        <li key={ticket.id}>
-                          <button type="button" onClick={() => setSelectedTicket(ticket)}>
-                            <span className="support-case-text">
-                              <span className="support-case-title">{ticket.title}</span>
-                              <span className="support-case-meta">
-                                {ticketReference(ticket)} <time dateTime={ticket.updatedAt}>{formatDate(ticket.updatedAt)}</time>
+                      <label htmlFor="support-ticket-priority">Prioritet</label>
+                      <select id="support-ticket-priority" name="priority" defaultValue="Normal">
+                        <option>Lav</option>
+                        <option>Normal</option>
+                        <option>Høy</option>
+                      </select>
+                      {formError && <p className="message error" role="alert">{formError}</p>}
+                      <button className="button button-primary" type="submit" disabled={sending}>
+                        {sending ? 'Sender saken …' : 'Send inn sak'}
+                      </button>
+                    </fieldset>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <h2 id="support-work-title" tabIndex={-1} ref={findHeading}>Mine saker</h2>
+                  {notice && <p className="message" role="status">{notice}</p>}
+                  <label htmlFor="support-search">Søk på saksnummer eller tittel</label>
+                  <input id="support-search" type="search" placeholder="For eksempel #001" value={search} onChange={(event) => setSearch(event.target.value)} />
+                  {loading && <p className="support-list-message" role="status">Laster sakene dine …</p>}
+                  {loadError && <p className="message error" role="alert">{loadError}</p>}
+                  {!loading && !loadError && matchingTickets.length === 0 && (
+                    <p className="support-list-message" role="status">
+                      {query ? 'Ingen saker passer med søket.' : 'Du har ingen saker ennå.'}
+                    </p>
+                  )}
+                  {!loading && !loadError && matchingTickets.length > 0 && (
+                    <ul className="support-cases" aria-label="Søkeresultater">
+                      {matchingTickets.map((ticket) => {
+                        const status = ticketStatuses.find((item) => item.value === ticket.status);
+                        return (
+                          <li key={ticket.id}>
+                            <button type="button" onClick={() => setSelectedTicket(ticket)}>
+                              <span className="support-case-text">
+                                <span className="support-case-title">{ticket.title}</span>
+                                <span className="support-case-meta">
+                                  {ticketReference(ticket)} <time dateTime={ticket.updatedAt}>{formatDate(ticket.updatedAt)}</time>
+                                </span>
                               </span>
-                            </span>
-                            <span className={`pill ${status?.style || ''}`}>{ticket.status}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <button className="button button-secondary support-refresh" type="button" onClick={showTickets} disabled={loading}>
-                  {loadError ? 'Prøv igjen' : 'Oppdater listen'}
-                </button>
-              </>
-            )}
+                              <span className={`pill ${status?.style || ''}`}>{ticket.status}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  <button className="button button-secondary support-refresh" type="button" onClick={showTickets} disabled={loading}>
+                    {loadError ? 'Prøv igjen' : 'Oppdater listen'}
+                  </button>
+                </>
+              )}
+            </div>
           </section>
+
+          <aside className="support-note" aria-labelledby="support-note-title">
+            <h2 id="support-note-title">Bruk fiktive opplysninger</h2>
+            <p>Velg et oppdiktet navn. Hold passord og kundeopplysninger utenfor saken.</p>
+          </aside>
         </div>
       </main>
       {selectedTicket && (
@@ -182,6 +187,7 @@ export default Support;
 
 /*
 view velger mellom skjemaet og lista. showTickets henter de nyeste sakene fra serveren.
+key={view} gir den nye visningen sin egen startanimasjon når du bytter.
 submitTicket sender skjemaet, viser saksnummeret og åpner lista.
 matchingTickets finner egne saker på tittel eller saksnummer. Serveren velger hvilke saker klienten får.
 */
