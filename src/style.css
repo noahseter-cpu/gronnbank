@@ -19,7 +19,6 @@
   --line-strong: #4b5a51;
   --mint: #c4eed4;
   --mint-ink: #111d16;
-  --ease-out: cubic-bezier(.16, 1, .3, 1);
   --quick: 180ms;
   --gutter: clamp(20px, 5vw, 72px);
 }
@@ -150,14 +149,12 @@ h2 { font-size: 1.35rem; font-weight: 650; letter-spacing: -.026em; }
   /* Stjernebildene er fra Nortivos forside. */
   background: url("./assets/nortivo-space.webp") center 49% / cover no-repeat;
   opacity: .93;
-  transform: translate3d(0, calc(var(--scene-shift, 0px) * .38), 0);
 }
 
 .support-scene-stars {
   background: url("./assets/nortivo-stars.webp") center / 490px repeat;
   opacity: .55;
   mix-blend-mode: screen;
-  transform: translate3d(0, var(--scene-shift, 0px), 0);
 }
 
 .support-scene::after {
@@ -169,7 +166,6 @@ h2 { font-size: 1.35rem; font-weight: 650; letter-spacing: -.026em; }
   background: radial-gradient(ellipse 16% 21% at 50% 0%, rgb(213 244 222 / 36%), transparent 86%);
   box-shadow: 0 -3px 18px rgb(206 240 213 / 20%), inset 0 3px 25px rgb(214 249 224 / 9%);
   content: "";
-  transform: translate3d(0, calc(var(--scene-shift, 0px) * .17), 0);
 }
 
 .support-intro::after {
@@ -397,22 +393,8 @@ dialog::backdrop { background: rgb(0 0 0 / 72%); }
 .status-loading { margin: 45px var(--gutter); color: var(--muted); text-align: center; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .support-hero-copy { animation: hero-enter 580ms var(--ease-out) both; }
-  .support-view { animation: panel-enter var(--quick) var(--ease-out); }
-  dialog[open] { animation: dialog-enter var(--quick) var(--ease-out); }
   .button, .support-switch button, .status-filter { transition: background-color var(--quick), border-color var(--quick), color var(--quick); }
-  .support-switch::after { transition: transform var(--quick) var(--ease-out); }
-}
-
-@keyframes hero-enter {
-  from { opacity: .58; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes panel-enter { from { opacity: .72; } to { opacity: 1; } }
-@keyframes dialog-enter {
-  from { opacity: .78; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
+  .support-switch::after { transition: transform var(--quick) ease-out; }
 }
 
 @media (max-width: 760px) {

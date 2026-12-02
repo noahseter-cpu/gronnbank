@@ -3,7 +3,6 @@ import { request } from './api.js';
 import { formatDate, ticketReference } from './ticketFormat.js';
 import { ticketStatuses } from './ticketStatuses.js';
 import Header from './Header.jsx';
-import SupportBackdrop from './SupportBackdrop.jsx';
 import TicketDialog from './TicketDialog.jsx';
 
 function Support({ onSessionEnded }) {
@@ -149,7 +148,10 @@ function Support({ onSessionEnded }) {
       <Header client />
       <main className="support-page" aria-labelledby="support-title">
         <section className="support-intro">
-          <SupportBackdrop />
+          <div className="support-scene" aria-hidden="true">
+            <div className="support-scene-base" />
+            <div className="support-scene-stars" />
+          </div>
           <div className="support-hero-copy">
             <h1 id="support-title">Hva trenger du hjelp med?</h1>
             <p>Meld inn et IT-problem. Du får et saksnummer og kan følge statusen her.</p>
@@ -163,7 +165,7 @@ function Support({ onSessionEnded }) {
               <button type="button" aria-pressed={view === 'find'} onClick={showTickets} disabled={sending}>Finn sak</button>
             </div>
 
-            <div className="support-view" key={view}>
+            <div className="support-view">
               {view === 'new' && (
                 <>
                   <h2 id="support-work-title">Meld inn en sak</h2>
@@ -223,7 +225,7 @@ function Support({ onSessionEnded }) {
 export default Support;
 
 /*
-view velger mellom skjemaet og lista. key={view} starter animasjonen på nytt når du bytter.
+view velger mellom skjemaet og lista.
 loadTickets henter lista. AbortController avbryter et gammelt svar når du bytter eller oppdaterer.
 showTickets åpner lista og øker loadAttempt, så useEffect henter på nytt.
 submitTicket sender skjemaet og viser saksnummeret fra serveren.
