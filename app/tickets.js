@@ -44,11 +44,12 @@ function ticketRow(row) {
 }
 
 async function list(owner) {
+  let result;
   if (owner) {
-    const result = await pool.query('SELECT * FROM tickets WHERE owner = $1 ORDER BY id DESC', [owner]);
-    return result.rows.map(ticketRow);
+    result = await pool.query('SELECT * FROM tickets WHERE owner = $1 ORDER BY id DESC', [owner]);
+  } else {
+    result = await pool.query('SELECT * FROM tickets ORDER BY id DESC');
   }
-  const result = await pool.query('SELECT * FROM tickets ORDER BY id DESC');
   return result.rows.map(ticketRow);
 }
 
@@ -91,6 +92,7 @@ module.exports = { pool, initialize, list, get, create, update, closeTicket };
 pool holder tilkoblingene til PostgreSQL. Bruk DATABASE_URL eller PGHOST, PGUSER, PGDATABASE og eventuelt PGPASSWORD.
 initialize oppretter tabellen ved første oppstart. Låsen lar bare én prosess opprette den om gangen.
 ticketRow gjør saksnummeret om til et tall, slik at React får samme format som før.
+list henter saker for én konto når den får en eier. Ellers henter den alle sakene.
 $1, $2 og liknende er plasser for verdier. PostgreSQL får verdiene adskilt fra SQL-koden.
 update og closeTicket sjekker status i samme SQL-kommando som endringen. Dermed kan ingen lagre over en avsluttet sak.
 */

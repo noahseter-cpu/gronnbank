@@ -27,7 +27,16 @@ Klientsiden ligger på `http://127.0.0.1:3000`, og adminsiden ligger på `http:/
 
 ## Utvikling og installasjon
 
-Kjør `npm ci` og bruk `npm run dev` for klientsiden eller `npm run dev:admin` for adminsiden. `npm run build` oppdaterer nettsiden i `app/public`. React-koden ligger i `src/`. Express-rutene ligger i `app/server.js`, og databasekoden ligger i `app/tickets.js`.
+Kjør `npm ci` og bruk `npm run dev` for klientsiden eller `npm run dev:admin` for adminsiden. `npm run build` oppdaterer nettsiden i `app/public`.
+
+| Fil | Hva jeg finner der |
+| --- | --- |
+| [`src/Support.jsx`](src/Support.jsx) | Skjemaet for ny sak og søk etter egne saker. |
+| [`src/Dashboard.jsx`](src/Dashboard.jsx) | Oversikten der admin kan opprette, endre og avslutte saker. |
+| [`app/server.js`](app/server.js) | Express tar imot forespørsler og sjekker hvem som har tilgang. |
+| [`app/tickets.js`](app/tickets.js) | Koden som leser og lagrer saker i PostgreSQL. |
+
+Når jeg sender inn en sak, starter koden i `Support.jsx`. Express tar imot saken i `server.js`, og `tickets.js` lagrer den i databasen. Så viser klientsiden saksnummeret.
 
 Stjernebakgrunnen på klientsiden bruker bilder fra [Nortivo](https://nortivo.no/). Animasjonene følger innstillingen for redusert bevegelse. Lisensen til skrifttypen Inter ligger i [src/assets](src/assets/OFL-Inter.txt).
 

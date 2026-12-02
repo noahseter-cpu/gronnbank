@@ -1,18 +1,16 @@
 import React from 'react';
 import { ticketStatuses } from './ticketStatuses.js';
 
-function TicketStatusFilters({ tickets, allTicketsLabel, selectedStatus, onSelectStatus }) {
+function TicketStatusFilters({ tickets, selectedStatus, onSelectStatus }) {
   function countTickets(status) {
     if (status === 'Alle') return tickets.length;
-    return tickets.filter((ticket) => ticket.status === status).length;
+    const matchingTickets = tickets.filter((ticket) => ticket.status === status);
+    return matchingTickets.length;
   }
 
   return (
     <div className="status-filters" role="group" aria-label="Filtrer på status">
       {ticketStatuses.map((status) => {
-        let label = status.label;
-        if (status.value === 'Alle') label = allTicketsLabel;
-
         return (
           <button
             className="status-filter"
@@ -21,7 +19,7 @@ function TicketStatusFilters({ tickets, allTicketsLabel, selectedStatus, onSelec
             aria-pressed={selectedStatus === status.value}
             onClick={() => onSelectStatus(status.value)}
           >
-            <span>{label}</span>
+            <span>{status.label}</span>
             <strong>{countTickets(status.value)}</strong>
           </button>
         );
@@ -34,5 +32,4 @@ export default TicketStatusFilters;
 
 /*
 countTickets teller alle sakene brukeren har tilgang til med den valgte statusen.
-allTicketsLabel vises som Mine saker for normal og Alle saker for admin.
 */

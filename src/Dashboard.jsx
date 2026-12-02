@@ -19,7 +19,6 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
   const title = useRef(null);
   const isActive = useRef(false);
   const isAdmin = user.role === 'admin';
-  const allTicketsLabel = 'Alle saker';
 
   useEffect(() => {
     title.current.focus();
@@ -34,11 +33,16 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
     async function loadTickets() {
       try {
         const records = await request('/api/tickets', { signal: controller.signal });
-        if (!controller.signal.aborted) setTickets(records);
+        if (!controller.signal.aborted) {
+          setTickets(records);
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error.status === 401) onSessionEnded('Økten er utløpt. Logg inn på nytt.');
-        else setLoadError('Kunne ikke laste sakene. Prøv igjen.');
+        if (error.status === 401) {
+          onSessionEnded('Økten er utløpt. Logg inn på nytt.');
+        } else {
+          setLoadError('Kunne ikke laste sakene. Prøv igjen.');
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -52,6 +56,18 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
     setLoadError('');
     setLoading(true);
     setLoadAttempt((attempt) => attempt + 1);
+  }
+
+  function openNewTicket() {
+    setEditor({ ticket: null });
+  }
+
+  function openTicket(ticket) {
+    setEditor({ ticket });
+  }
+
+  function dismissTicket() {
+    setEditor(null);
   }
 
   async function logout() {
@@ -78,14 +94,17 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
   async function saveTicket(fields) {
     const editing = editor.ticket !== null;
     if (editing && !isAdmin) return;
-    const path = editing ? `/api/tickets/${editor.ticket.id}` : '/api/tickets';
     try {
-      const ticket = await request(path, { method: editing ? 'PATCH' : 'POST', data: fields });
-      if (!editing) {
-        setStatus('Alle');
-        setSearch('');
+      if (editing) {
+        const ticket = await request(`/api/tickets/${editor.ticket.id}`, { method: 'PATCH', data: fields });
+        recordSaved(ticket, 'oppdatert');
+        return;
       }
-      recordSaved(ticket, editing ? 'oppdatert' : 'opprettet');
+
+      const ticket = await request('/api/tickets', { method: 'POST', data: fields });
+      setStatus('Alle');
+      setSearch('');
+      recordSaved(ticket, 'opprettet');
     } catch (error) {
       if (!isActive.current) return;
       if (error.status === 401) onSessionEnded('Økten er utløpt. Logg inn på nytt.');
@@ -109,17 +128,32 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
   }
 
   const query = search.trim().toLocaleLowerCase('nb-NO');
-  let listTitle = allTicketsLabel;
-  if (status !== 'Alle') {
-    listTitle = ticketStatuses.find(({ value }) => value === status).title;
-  }
+  const listTitle = ticketStatuses.find((item) => item.value === status).title;
   const visibleTickets = tickets
     .filter((ticket) => {
-      const matchesStatus = status === 'Alle' || ticket.status === status;
+      if (status !== 'Alle' && ticket.status !== status) return false;
       const searchable = `${ticket.title} ${ticket.reporter} ${ticket.id} ${ticketReference(ticket)}`;
-      return matchesStatus && searchable.toLocaleLowerCase('nb-NO').includes(query);
+      return searchable.toLocaleLowerCase('nb-NO').includes(query);
     })
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.id - left.id);
+
+  let ticketList;
+  if (loading) {
+    ticketList = <p className="empty-state" role="status">Laster saker …</p>;
+  } else if (loadError) {
+    ticketList = (
+      <div className="empty-state load-error">
+        <p role="alert">{loadError}</p>
+        <button className="button button-secondary" type="button" onClick={retryLoad}>Last sakene på nytt</button>
+      </div>
+    );
+  } else if (visibleTickets.length > 0) {
+    ticketList = <TicketTable tickets={visibleTickets} onOpenTicket={openTicket} />;
+  } else if (tickets.length === 0) {
+    ticketList = <p className="empty-state" role="status">Ingen saker er registrert ennå.</p>;
+  } else {
+    ticketList = <p className="empty-state" role="status">Ingen saker passer med søket og filteret.</p>;
+  }
 
   return (
     <>
@@ -130,14 +164,13 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
             <h1 id="dashboard-title" tabIndex={-1} ref={title}>Saksbehandling</h1>
             <p>Se og behandle saker for GrønnBank i Ski.</p>
           </div>
-          <button className="button button-primary" type="button" disabled={loading || Boolean(loadError)} onClick={() => setEditor({ ticket: null })}>
+          <button className="button button-primary" type="button" disabled={loading || Boolean(loadError)} onClick={openNewTicket}>
             <span aria-hidden="true">+</span> Ny sak
           </button>
         </div>
 
         <TicketStatusFilters
           tickets={tickets}
-          allTicketsLabel={allTicketsLabel}
           selectedStatus={status}
           onSelectStatus={setStatus}
         />
@@ -159,20 +192,7 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {loading && <p className="empty-state" role="status">Laster saker …</p>}
-          {loadError && (
-            <div className="empty-state load-error">
-              <p role="alert">{loadError}</p>
-              <button className="button button-secondary" type="button" onClick={retryLoad}>Last sakene på nytt</button>
-            </div>
-          )}
-          {!loading && !loadError && (visibleTickets.length > 0 ? (
-            <TicketTable tickets={visibleTickets} onOpenTicket={(ticket) => setEditor({ ticket })} />
-          ) : (
-            <p className="empty-state" role="status">
-              {tickets.length === 0 ? 'Ingen saker er registrert ennå.' : 'Ingen saker passer med søket og filteret.'}
-            </p>
-          ))}
+          {ticketList}
         </section>
       </main>
       {editor && (
@@ -180,7 +200,7 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
           key={editor.ticket?.id ?? 'new'}
           ticket={editor.ticket}
           isAdmin={isAdmin}
-          onDismiss={() => setEditor(null)}
+          onDismiss={dismissTicket}
           onSave={saveTicket}
           onCloseTicket={closeTicket}
         />
@@ -192,10 +212,10 @@ function Dashboard({ user, tickets, setTickets, onSessionEnded }) {
 export default Dashboard;
 
 /*
-isAdmin sjekker rollen fra serveren og bestemmer hvem som får redigere i appen.
-loadTickets henter sakslista. Serveren avgjør hvilke saker brukeren får se.
-recordSaved legger inn saken fra serveren og beholder resten av lista.
-saveTicket oppretter nye saker og lagrer endringer.
-closeTicket sender admin sitt løsningsnotat til serveren og avslutter saken.
-visibleTickets velger sakene som passer til statusen og søket.
+editor holder saken i dialogen. ticket: null betyr at admin oppretter en ny sak.
+loadTickets henter lista fra serveren. retryLoad starter hentingen på nytt.
+recordSaved bytter ut den lagrede saken og beholder resten av lista.
+saveTicket sender POST for en ny sak og PATCH for en endring.
+closeTicket sender løsningsnotatet når admin avslutter saken.
+visibleTickets filtrerer på status og søk. ticketList velger hva lista viser.
 */

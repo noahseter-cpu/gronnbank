@@ -23,14 +23,95 @@ const assetTypes = {
 
 const sessions = new Map();
 
-function requestError(status, message) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
+function createSiteServer(role) {
+  const app = express();
+  app.locals.role = role;
+  app.disable('x-powered-by');
+  app.disable('etag');
+  app.enable('case sensitive routing');
+  app.enable('strict routing');
+
+  app.use(setResponseHeaders);
+  app.head(/^(?!\/api\/)/, pageNotFound);
+  app.get('/healthz', checkHealth);
+
+  if (role === 'admin') {
+    app.get(['/', '/admin/'], redirectToAdmin);
+    app.get('/admin', showAppPage);
+  } else {
+    app.get('/', showAppPage);
+  }
+
+  app.get(/^\/assets\/([\w-]+\.(js|css|webp|woff2))$/, showAsset);
+
+  const apiPath = /^\/api\//;
+  app.all(apiPath, checkOrigin);
+  app.post('/api/login', readJson, logIn);
+
+  app.all(apiPath, requireSession);
+  app.head(apiPath, apiNotFound);
+  app.get('/api/session', showSession);
+  app.post('/api/logout', logOut);
+  app.get('/api/tickets', listTickets);
+  app.post('/api/tickets', readJson, createTicket);
+  app.patch(/^\/api\/tickets\/(?<ticketId>\d+)$/, requireAdmin, readJson, loadOpenTicket, editTicket);
+  app.post(/^\/api\/tickets\/(?<ticketId>\d+)\/close$/, requireAdmin, readJson, loadOpenTicket, closeTicket);
+
+  app.all(apiPath, apiNotFound);
+  app.use(pageNotFound);
+  app.use(handleError);
+  return http.createServer(app);
+}
+
+function setResponseHeaders(req, res, next) {
+  res.set({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+  });
+  next();
+}
+
+async function checkHealth(req, res) {
+  try {
+    await tickets.pool.query('SELECT 1');
+  } catch {
+    return res.status(503).json({ status: 'unavailable' });
+  }
+  res.json({ status: 'ok' });
+}
+
+function redirectToAdmin(req, res) {
+  res.set('Location', '/admin');
+  res.status(302).end();
+}
+
+function showAppPage(req, res) {
+  return sendPublicFile(res, 'index.html', 'text/html; charset=utf-8', 503, 'Bygg React-appen med npm run build først.');
+}
+
+function showAsset(req, res) {
+  const filename = req.params[0];
+  const extension = req.params[1];
+  return sendPublicFile(res, path.join('assets', filename), assetTypes[extension], 404, 'Filen finnes ikke.');
+}
+
+async function sendPublicFile(res, file, contentType, missingStatus, missingMessage) {
+  let content;
+  try {
+    content = await readFile(path.join(publicFolder, file));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return res.status(missingStatus).json({ error: missingMessage });
+  }
+  res.set('Content-Type', contentType);
+  res.end(content);
 }
 
 function requireJsonType(req, res, next) {
-  const mediaType = req.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const contentType = req.get('content-type') || '';
+  const mediaType = contentType.split(';')[0].trim().toLowerCase();
   if (mediaType !== 'application/json') {
     throw requestError(415, 'Forespørselen må bruke JSON.');
   }
@@ -57,19 +138,32 @@ function requireJsonObject(req, res, next) {
 
 const readJson = [requireJsonType, parseJson, requireJsonObject];
 
+function checkOrigin(req, res, next) {
+  const fetchSite = req.get('sec-fetch-site');
+  if (req.method !== 'GET' && fetchSite && !['same-origin', 'none'].includes(fetchSite)) {
+    throw requestError(403, 'Forespørselen kommer fra et annet nettsted.');
+  }
+  next();
+}
+
 function cookieName(role) {
-  return role === 'admin' ? 'gronnbank_admin' : 'gronnbank_client';
+  if (role === 'admin') return 'gronnbank_admin';
+  return 'gronnbank_client';
 }
 
 function sessionId(req, role) {
-  const cookie = (req.get('cookie') || '').split(';').map((part) => part.trim());
+  const cookies = req.get('cookie') || '';
   const prefix = cookieName(role) + '=';
-  return cookie.find((part) => part.startsWith(prefix))?.slice(prefix.length);
+  for (const cookie of cookies.split(';')) {
+    const value = cookie.trim();
+    if (value.startsWith(prefix)) return value.slice(prefix.length);
+  }
 }
 
 function sessionCookie(role, id, maxAge) {
-  const secure = useSecureCookie ? '; Secure' : '';
-  return cookieName(role) + '=' + id + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + secure;
+  let cookie = cookieName(role) + '=' + id + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge;
+  if (useSecureCookie) cookie += '; Secure';
+  return cookie;
 }
 
 setInterval(() => {
@@ -78,12 +172,22 @@ setInterval(() => {
   }
 }, 15 * 60 * 1000).unref();
 
-function checkOrigin(req, res, next) {
-  const fetchSite = req.get('sec-fetch-site');
-  if (req.method !== 'GET' && fetchSite && !['same-origin', 'none'].includes(fetchSite)) {
-    throw requestError(403, 'Forespørselen kommer fra et annet nettsted.');
+function logIn(req, res) {
+  const role = req.app.locals.role;
+  let canLogIn = req.body.username === role;
+  if (role === 'admin' && (!adminPassword || req.body.password !== adminPassword)) {
+    canLogIn = false;
   }
-  next();
+  if (!canLogIn) {
+    throw requestError(401, 'Feil brukernavn eller passord.');
+  }
+
+  const user = { username: role, role };
+  sessions.delete(sessionId(req, role));
+  const id = randomBytes(32).toString('hex');
+  sessions.set(id, { user, expiresAt: Date.now() + sessionSeconds * 1000 });
+  res.set('Set-Cookie', sessionCookie(role, id, sessionSeconds));
+  res.json(user);
 }
 
 function requireSession(req, res, next) {
@@ -103,11 +207,94 @@ function requireSession(req, res, next) {
   next();
 }
 
+function showSession(req, res) {
+  res.json(res.locals.user);
+}
+
+function logOut(req, res) {
+  sessions.delete(res.locals.sessionId);
+  res.set('Set-Cookie', sessionCookie(req.app.locals.role, '', 0));
+  res.status(204).end();
+}
+
 function requireAdmin(req, res, next) {
   if (res.locals.user.role !== 'admin') {
     throw requestError(403, 'Bare admin kan endre eller avslutte saker.');
   }
   next();
+}
+
+async function listTickets(req, res) {
+  const user = res.locals.user;
+  let owner = null;
+  if (user.role === 'normal') owner = user.username;
+
+  const records = await tickets.list(owner);
+  res.json(records);
+}
+
+async function createTicket(req, res) {
+  const now = new Date().toISOString();
+  const ticket = await tickets.create({
+    ...ticketFields(req.body),
+    owner: res.locals.user.username,
+    status: 'Åpen',
+    resolution: '',
+    createdAt: now,
+    updatedAt: now,
+    closedAt: null,
+  });
+  res.status(201).json(ticket);
+}
+
+async function loadOpenTicket(req, res, next) {
+  const ticketId = Number(req.params.ticketId);
+  if (!Number.isSafeInteger(ticketId)) throw requestError(404, 'Saken finnes ikke.');
+
+  const ticket = await tickets.get(ticketId);
+  if (!ticket) throw requestError(404, 'Saken finnes ikke.');
+  if (ticket.status === 'Avsluttet') throw requestError(409, 'Saken er allerede avsluttet.');
+
+  res.locals.ticket = ticket;
+  next();
+}
+
+async function editTicket(req, res) {
+  const status = req.body.status;
+  if (!activeStatuses.includes(status)) {
+    throw requestError(400, 'Velg en gyldig status. Bruk Avslutt sak for å avslutte.');
+  }
+
+  const resolution = readText(req.body.resolution ?? '', 'Løsningsnotat', 2000, status === 'Løst');
+  const ticket = await tickets.update({
+    ...res.locals.ticket,
+    ...ticketFields(req.body),
+    status,
+    resolution,
+    updatedAt: new Date().toISOString(),
+  });
+  if (!ticket) throw requestError(409, 'Saken er allerede avsluttet.');
+  res.json(ticket);
+}
+
+async function closeTicket(req, res) {
+  const ticketId = res.locals.ticket.id;
+  const resolution = readText(req.body.resolution, 'Løsningsnotat', 2000);
+  const ticket = await tickets.closeTicket(ticketId, resolution, new Date().toISOString());
+  if (!ticket) throw requestError(409, 'Saken er allerede avsluttet.');
+  res.json(ticket);
+}
+
+function ticketFields(body) {
+  if (!priorities.includes(body.priority)) {
+    throw requestError(400, 'Velg en gyldig prioritet.');
+  }
+  return {
+    title: readText(body.title, 'Tittel', 120),
+    reporter: readText(body.reporter, 'Innmelder', 100),
+    description: readText(body.description, 'Beskrivelse', 2000),
+    priority: body.priority,
+  };
 }
 
 function readText(value, label, maxLength, required = true) {
@@ -124,45 +311,18 @@ function readText(value, label, maxLength, required = true) {
   return result;
 }
 
-function ticketFields(body) {
-  if (!priorities.includes(body.priority)) {
-    throw requestError(400, 'Velg en gyldig prioritet.');
-  }
-  return {
-    title: readText(body.title, 'Tittel', 120),
-    reporter: readText(body.reporter, 'Innmelder', 100),
-    description: readText(body.description, 'Beskrivelse', 2000),
-    priority: body.priority,
-  };
-}
-
-async function loadOpenTicket(req, res, next) {
-  const ticketId = Number(req.params[0]);
-  if (!Number.isSafeInteger(ticketId)) throw requestError(404, 'Saken finnes ikke.');
-  const ticket = await tickets.get(ticketId);
-  if (!ticket) throw requestError(404, 'Saken finnes ikke.');
-  if (ticket.status === 'Avsluttet') throw requestError(409, 'Saken er allerede avsluttet.');
-  res.locals.ticket = ticket;
-  next();
-}
-
-async function sendPage(res, file, contentType, missingStatus, missingMessage) {
-  let content;
-  try {
-    content = await readFile(path.join(publicFolder, file));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return res.status(missingStatus).json({ error: missingMessage });
-  }
-  return res.set('Content-Type', contentType).end(content);
-}
-
 function apiNotFound(req, res) {
   res.status(404).json({ error: 'API-adressen finnes ikke.' });
 }
 
 function pageNotFound(req, res) {
   res.status(404).json({ error: 'Siden finnes ikke.' });
+}
+
+function requestError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
 }
 
 function handleError(error, req, res, next) {
@@ -178,129 +338,6 @@ function handleError(error, req, res, next) {
   }
   console.error(error);
   return res.status(500).json({ error: 'Serveren kunne ikke fullføre forespørselen.' });
-}
-
-function createSiteServer(role) {
-  const app = express();
-  app.locals.role = role;
-  app.disable('x-powered-by');
-  app.disable('etag');
-  app.enable('case sensitive routing');
-  app.enable('strict routing');
-
-  app.use((req, res, next) => {
-    res.set({
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
-    });
-    next();
-  });
-
-  app.head(/^(?!\/api\/)/, pageNotFound);
-
-  app.get('/healthz', async (req, res) => {
-    try {
-      await tickets.pool.query('SELECT 1');
-    } catch {
-      return res.status(503).json({ status: 'unavailable' });
-    }
-    return res.json({ status: 'ok' });
-  });
-
-  if (role === 'admin') {
-    app.get(['/', '/admin/'], (req, res) => {
-      res.status(302).set('Location', '/admin').end();
-    });
-  }
-
-  const page = role === 'admin' ? '/admin' : '/';
-  app.get(page, (req, res) => {
-    return sendPage(res, 'index.html', 'text/html; charset=utf-8', 503, 'Bygg React-appen med npm run build først.');
-  });
-
-  app.get(/^\/assets\/([\w-]+\.(js|css|webp|woff2))$/, (req, res) => {
-    const filename = req.params[0];
-    const extension = req.params[1];
-    return sendPage(res, path.join('assets', filename), assetTypes[extension], 404, 'Filen finnes ikke.');
-  });
-
-  app.all(/^\/api\//, checkOrigin);
-  app.post('/api/login', readJson, (req, res) => {
-    const correctAdminPassword = adminPassword && req.body.password === adminPassword;
-    if (req.body.username !== role || (role === 'admin' && !correctAdminPassword)) {
-      throw requestError(401, 'Feil brukernavn eller passord.');
-    }
-
-    const user = { username: role, role };
-    sessions.delete(sessionId(req, role));
-    const id = randomBytes(32).toString('hex');
-    sessions.set(id, { user, expiresAt: Date.now() + sessionSeconds * 1000 });
-    return res.set('Set-Cookie', sessionCookie(role, id, sessionSeconds)).json(user);
-  });
-
-  app.all(/^\/api\//, requireSession);
-  app.head(/^\/api\//, apiNotFound);
-
-  app.get('/api/session', (req, res) => {
-    res.json(res.locals.user);
-  });
-
-  app.post('/api/logout', (req, res) => {
-    sessions.delete(res.locals.sessionId);
-    res.set('Set-Cookie', sessionCookie(role, '', 0)).status(204).end();
-  });
-
-  app.get('/api/tickets', async (req, res) => {
-    const owner = role === 'normal' ? res.locals.user.username : null;
-    const records = await tickets.list(owner);
-    res.json(records);
-  });
-
-  app.post('/api/tickets', readJson, async (req, res) => {
-    const now = new Date().toISOString();
-    const ticket = await tickets.create({
-      ...ticketFields(req.body),
-      owner: res.locals.user.username,
-      status: 'Åpen',
-      resolution: '',
-      createdAt: now,
-      updatedAt: now,
-      closedAt: null,
-    });
-    res.status(201).json(ticket);
-  });
-
-  app.patch(/^\/api\/tickets\/(\d+)$/, requireAdmin, readJson, loadOpenTicket, async (req, res) => {
-    const { status } = req.body;
-    if (!activeStatuses.includes(status)) {
-      throw requestError(400, 'Velg en gyldig status. Bruk Avslutt sak for å avslutte.');
-    }
-
-    const resolution = readText(req.body.resolution ?? '', 'Løsningsnotat', 2000, status === 'Løst');
-    const ticket = await tickets.update({
-      ...res.locals.ticket,
-      ...ticketFields(req.body),
-      status,
-      resolution,
-      updatedAt: new Date().toISOString(),
-    });
-    if (!ticket) throw requestError(409, 'Saken er allerede avsluttet.');
-    res.json(ticket);
-  });
-
-  app.post(/^\/api\/tickets\/(\d+)\/close$/, requireAdmin, readJson, loadOpenTicket, async (req, res) => {
-    const resolution = readText(req.body.resolution, 'Løsningsnotat', 2000);
-    const ticket = await tickets.closeTicket(res.locals.ticket.id, resolution, new Date().toISOString());
-    if (!ticket) throw requestError(409, 'Saken er allerede avsluttet.');
-    res.json(ticket);
-  });
-
-  app.all(/^\/api\//, apiNotFound);
-  app.use(pageNotFound);
-  app.use(handleError);
-  return http.createServer(app);
 }
 
 const clientServer = createSiteServer('normal');
@@ -322,10 +359,10 @@ if (require.main === module) {
 module.exports = { clientServer, adminServer, initializeDatabase: tickets.initialize };
 
 /*
-readJson sjekker innholdstypen, leser JSON med Express og krever et objekt under størrelsesgrensen.
-requireSession finner økten fra informasjonskapselen og sjekker at økten hører til denne siden.
-createSiteServer lager én Express-app for klienten og én for admin. Porten bestemmer hvilken rolle som kan logge inn.
-app.get leser, app.post oppretter eller utfører en handling, og app.patch endrer en sak.
-loadOpenTicket henter en sak før redigering. PostgreSQL sjekker status igjen når endringen lagres.
-handleError gir React samme JSON-format når en rute eller Express melder om feil.
+createSiteServer setter opp rutene. Serveren som tar imot forespørselen bestemmer rollen.
+readJson leser JSON og sjekker at innholdet er et objekt og under grensa på 24 KB.
+logIn lager en økt. requireSession finner økten med informasjonskapselen.
+listTickets henter egne saker for normal. Admin får hele oversikten.
+loadOpenTicket sjekker om saken kan endres. PostgreSQL sjekker status igjen ved lagring.
+handleError sender feilmeldinger tilbake til nettsiden som JSON.
 */

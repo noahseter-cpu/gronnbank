@@ -66,15 +66,28 @@ function TicketDialog({ ticket, isAdmin, onDismiss, onSave, onCloseTicket }) {
     setConfirming(false);
   }
 
+  function cancelEditor(event) {
+    event.preventDefault();
+    dismissEditor();
+  }
+
+  function cancelConfirmation(event) {
+    event.preventDefault();
+    dismissConfirmation();
+  }
+
   async function saveTicket(event) {
     event.preventDefault();
     if (readOnly || busy) return;
     setError("");
     setBusy(true);
-    const { title, reporter, description, priority } = fields;
-
     try {
-      await onSave(ticket ? fields : { title, reporter, description, priority });
+      if (ticket) {
+        await onSave(fields);
+      } else {
+        const { title, reporter, description, priority } = fields;
+        await onSave({ title, reporter, description, priority });
+      }
     } catch (problem) {
       setError(problem.message || "Kunne ikke lagre saken. Prøv igjen.");
     } finally {
@@ -85,7 +98,8 @@ function TicketDialog({ ticket, isAdmin, onDismiss, onSave, onCloseTicket }) {
   function showConfirmation() {
     if (readOnly) return;
     const editableKeys = ["title", "reporter", "description", "priority", "status"];
-    if (editableKeys.some((key) => fields[key] !== ticket[key])) {
+    const hasUnsavedChanges = editableKeys.some((key) => fields[key] !== ticket[key]);
+    if (hasUnsavedChanges) {
       setError("Lagre endringene før du avslutter saken.");
       return;
     }
@@ -125,10 +139,7 @@ function TicketDialog({ ticket, isAdmin, onDismiss, onSave, onCloseTicket }) {
       <dialog
         ref={editor}
         aria-labelledby="ticket-dialog-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          dismissEditor();
-        }}
+        onCancel={cancelEditor}
       >
         <form onSubmit={saveTicket}>
           <div className="dialog-head">
@@ -219,10 +230,7 @@ function TicketDialog({ ticket, isAdmin, onDismiss, onSave, onCloseTicket }) {
         <dialog
           ref={closeDialog}
           aria-labelledby="close-dialog-title"
-          onCancel={(event) => {
-            event.preventDefault();
-            dismissConfirmation();
-          }}
+          onCancel={cancelConfirmation}
         >
           <form id="close-form" onSubmit={confirmClosure}>
             <div className="dialog-head">
@@ -267,7 +275,8 @@ export default TicketDialog;
 /*
 readOnly gjør avsluttede saker og normalbrukerens eksisterende saker skrivebeskyttet.
 fields lagrer skjemafeltene. updateField oppdaterer feltet brukeren endret.
+cancelEditor og cancelConfirmation bruker samme lukkeregler for Escape som for knappene.
 saveTicket sender feltene til Dashboard når brukeren oppretter eller endrer en sak.
-showConfirmation ber om et løsningsnotat før en sak avsluttes.
+showConfirmation åpner løsningsnotatet når endringene er lagret.
 confirmClosure sender løsningsnotatet til Dashboard.
 */

@@ -6,7 +6,10 @@ import Login from './Login.jsx';
 import Support from './Support.jsx';
 
 const adminPage = ['/admin', '/admin/'].includes(window.location.pathname);
-const pageRole = adminPage ? 'admin' : 'normal';
+let pageRole = 'normal';
+if (adminPage) {
+  pageRole = 'admin';
+}
 
 function App() {
   const [user, setUser] = useState(undefined);
@@ -30,7 +33,12 @@ function App() {
             method: 'POST', signal, data: { username: 'normal' },
           });
         }
-        if (!signal.aborted) setUser(session?.role === pageRole ? session : null);
+        if (signal.aborted) return;
+        if (session?.role === pageRole) {
+          setUser(session);
+        } else {
+          setUser(null);
+        }
       } catch (error) {
         if (signal.aborted) return;
         setLoginMessage('Kunne ikke koble til brukerstøtten. Prøv igjen.');
@@ -72,24 +80,25 @@ function App() {
     );
   }
 
+  let pageContent;
+  if (user === undefined) {
+    pageContent = <p className="status-loading" role="status">Laster brukerstøtte …</p>;
+  } else if (adminPage) {
+    pageContent = <Login initialMessage={loginMessage} onLogin={setUser} />;
+  } else {
+    pageContent = (
+      <section className="support-reconnect" aria-labelledby="reconnect-title">
+        <h1 id="reconnect-title">Åpne brukerstøtten på nytt</h1>
+        {loginMessage && <p role="alert">{loginMessage}</p>}
+        <button className="button button-primary" type="button" onClick={retryLogin}>Prøv igjen</button>
+      </section>
+    );
+  }
+
   return (
     <>
       <Header client={!adminPage} />
-      <main>
-        {user === undefined && (
-          <p className="status-loading" role="status">Laster brukerstøtte …</p>
-        )}
-        {user === null && adminPage && (
-          <Login initialMessage={loginMessage} onLogin={setUser} />
-        )}
-        {user === null && !adminPage && (
-          <section className="support-reconnect" aria-labelledby="reconnect-title">
-            <h1 id="reconnect-title">Åpne brukerstøtten på nytt</h1>
-            {loginMessage && <p role="alert">{loginMessage}</p>}
-            <button className="button button-primary" type="button" onClick={retryLogin}>Prøv igjen</button>
-          </section>
-        )}
-      </main>
+      <main>{pageContent}</main>
     </>
   );
 }
@@ -98,6 +107,7 @@ export default App;
 
 /*
 adminPage velger hvilken side som skal vises ut fra adressen i nettleseren.
+user er undefined mens vi sjekker økten, null uten gyldig økt, eller brukeren fra serveren.
 checkSession bruker rollen serveren sender. På klientsiden åpner den en vanlig økt uten passord.
 endSession tømmer sakslista når økten er avsluttet.
 */
