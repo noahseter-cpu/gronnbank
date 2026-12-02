@@ -14,10 +14,7 @@ function Header({ user, onLogout, loggingOut, client = false }) {
         {client && <span className="header-service">Brukerstøtte</span>}
         {user && (
           <div className="user-menu">
-            <span>
-              <span id="user-name">{user.username} · </span>
-              <span>{roleName}</span>
-            </span>
+            <span>{user.username} · {roleName}</span>
             <button className="button button-quiet" type="button" onClick={onLogout} disabled={loggingOut}>
               Logg ut
             </button>
