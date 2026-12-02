@@ -1,26 +1,32 @@
 # Nettverk for GrønnBank
 
-| VirtualBox-maskin | System | Internt nett og IPv4 |
+`gb-klient` er `192.168.10.0/24`. `gb-server` er `192.168.20.0/24`. `/24` tilsvarer nettverksmasken `255.255.255.0`.
+
+| Maskin | VirtualBox-adapter og grensesnitt | IPv4 | Standardrute |
+| --- | --- | --- | --- |
+| `gb-ruter-01` (pfSense) | 1 · NAT · WAN (`em0`) | `10.0.2.15/24` via DHCP | `10.0.2.2` via DHCP |
+| `gb-ruter-01` (pfSense) | 2 · Internt nett `gb-server` · LAN (`em1`) | `192.168.20.1/24` | |
+| `gb-ruter-01` (pfSense) | 3 · Internt nett `gb-klient` · OPT1 (`em2`) | `192.168.10.1/24` | |
+| `gb-support-01` (Windows) | 1 · Internt nett `gb-klient` | `192.168.10.10/24` | `192.168.10.1` |
+| `gb-admin-01` (Windows) | 1 · Internt nett `gb-server` | `192.168.20.20/24` | `192.168.20.1` |
+| `gb-app01` (Ubuntu) | 1 · Internt nett `gb-server` · `enp0s3` | `192.168.20.10/24` | `192.168.20.1` |
+
+Hver klient og webserveren har ett nettverkskort. Admin-PC-en er også utviklerklienten. Bruk maskinnavnene i tabellen som vertsnavn i gjestene. Installasjonsskriptet forventer `gb-app01` på Ubuntu.
+
+På Windows bruker jeg tabellverdiene i **Ethernet → Egenskaper → IPv4** og kontrollerer dem med `ipconfig /all`. På Ubuntu ligger driftsoppsettet i [Netplan-fila](nett/gb-app01.yaml). Nettverksfiler på serveren ligger i `/etc/netplan/`. Sjekk adresse og standardrute med `ip -br -4 address` og `ip -4 route`.
+
+## Trafikk og tilgang
+
+- pfSense tillater TCP 80 på OPT1 fra `192.168.10.10` til `192.168.20.10`. På samme grensesnitt blokkerer og logger den TCP 8080 fra hele klientnettet til webserveren.
+- Admin-PC-en og webserveren snakker direkte på `gb-server`. [Nginx](nginx-gronnbank.conf) tillater `192.168.20.20` på port 8080, og Express krever admininnlogging.
+- Nginx sender port 80 til `127.0.0.1:3000` og port 8080 til `127.0.0.1:3001`. Express kobler til PostgreSQL lokalt via `/var/run/postgresql`.
+
+## Sjekk etter oppstart
+
+| Fra | Adresse | Forventet resultat |
 | --- | --- | --- |
-| `gb-ruter-01` | pfSense CE | LAN på `gb-server` med `192.168.20.1/24`. OPT1 på `gb-klient` med `192.168.10.1/24`. WAN bruker NAT og DHCP. |
-| `gb-support-01` | Windows 11 Pro | `gb-klient` med `192.168.10.10/24` og gateway `192.168.10.1`. |
-| `gb-admin-01` | Windows 11 Pro | `gb-server` med `192.168.20.20/24` og gateway `192.168.20.1`. Dette er også utviklerklienten. |
-| `gb-app01` | Ubuntu Server | `gb-server` med `192.168.20.10/24` og gateway `192.168.20.1`. |
+| `gb-support-01` | `http://192.168.20.10` | Brukerstøtten åpner. |
+| `gb-support-01` | `http://192.168.20.10:8080/admin` | Tidsavbrudd. Du finner blokkeringen på OPT1 i pfSense. |
+| `gb-admin-01` | `http://192.168.20.10:8080/admin` | Innloggingen åpner. Etter innlogging kan admin åpne sak `#006`. |
 
-## Reglene
-
-I pfSense tillater jeg TCP fra supportklienten til webserveren på port 80. En egen regel på OPT1 stopper og logger forsøk på port 8080. Det gjør det lett å finne forsøket fra klient-PC-en i brannmurloggen.
-
-Admin-PC-en og webserveren er på samme nett. Trafikken mellom dem går direkte. På port 8080 sjekker Nginx derfor at forespørselen kommer fra `192.168.20.20`. Appen sjekker også innlogging og adminrolle. De to Node-portene, 3000 og 3001, lytter lokalt på webserveren.
-
-På begge Windows-maskinene åpner jeg `ncpa.cpl`, går til **Ethernet → Egenskaper → Internet Protocol Version 4 (TCP/IPv4)** og velger **Bruk følgende IP-adresse**. Jeg bruker adressen og gatewayen fra tabellen, med nettverksmaske `255.255.255.0`. Så kjører jeg `ipconfig` for å kontrollere verdiene.
-
-PostgreSQL kjører på webserveren. Appen kobler til lokalt via `/var/run/postgresql`.
-
-## Slik tester jeg tilgangen
-
-1. På `gb-support-01` åpner jeg `http://192.168.20.10`. Der kan jeg melde inn og finne saker. Jeg prøver også `http://192.168.20.10:8080/admin` og sjekker blokkeringen i pfSense.
-2. På `gb-admin-01` åpner jeg `http://192.168.20.10:8080/admin`. Jeg logger inn og åpner den samme saken.
-3. På webserveren kjører jeg `systemctl status gronnbank nginx postgresql` og `curl http://192.168.20.10/healthz`.
-
-Resultater og skjermbilder ligger i installasjonsloggen som følger innleveringen.
+På Ubuntu viser `systemctl status gronnbank nginx postgresql` status for tjenestene. `curl http://192.168.20.10/healthz` skal gi `{"status":"ok"}` når appen og databasen svarer. Se `INSTALLASJONSLOGG.md` for testresultater og skjermbilder.
