@@ -10,3 +10,5 @@ Start `gb-ruter-01`, `gb-app01` og Windows-maskinene i VirtualBox.
 Appen kjører på Ubuntu med Nginx, Express og PostgreSQL. [Nettverksoppsettet](drift/NETTVERK.md) viser hvordan maskinene er koblet sammen.
 
 Bakgrunnsbildene er fra [Nortivo](https://nortivo.no/). [Inter-lisensen](src/assets/OFL-Inter.txt) ligger sammen med skrifttypen.
+
+Se [dokumentasjonen og skissene](docs/).
