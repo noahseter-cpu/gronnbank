@@ -9,7 +9,7 @@ Start `gb-ruter-01` i VirtualBox hvis den er av. Start så `gb-app01` og kliente
 
 Begge Windows-maskinene bruker lokale kontoer uten passord. Adminpassordet i nettsiden hører til GrønnBank. Bruk oppdiktede saker i skolelaben.
 
-Ubuntu-serveren kjører Nginx, Node.js og PostgreSQL. Nginx sender forespørslene videre til Node. Appen lagrer saker og historikk i PostgreSQL-databasen `gronnbank` på samme maskin. Appen kobler seg til gjennom en lokal Unix-sokkel, og PostgreSQL kjenner igjen Linux-brukeren `gronnbank`.
+Nginx sender forespørsler videre til Express, som kjører på Node.js på Ubuntu-serveren. Express håndterer innlogging og API-et for supportsakene. Appen lagrer saker og historikk i PostgreSQL-databasen `gronnbank` på samme maskin. Appen kobler seg til gjennom en lokal Unix-sokkel, og PostgreSQL kjenner igjen Linux-brukeren `gronnbank`.
 
 ## Lokal kopi på Windows
 
@@ -27,7 +27,7 @@ Klientsiden ligger på `http://127.0.0.1:3000`, og adminsiden ligger på `http:/
 
 ## Utvikling og installasjon
 
-Kjør `npm ci` og bruk `npm run dev` for klientsiden eller `npm run dev:admin` for adminsiden. `npm run build` oppdaterer nettsiden i `app/public`. React-koden ligger i `src/`. Serveren er i `app/server.js`, og databasekoden i `app/tickets.js`.
+Kjør `npm ci` og bruk `npm run dev` for klientsiden eller `npm run dev:admin` for adminsiden. `npm run build` oppdaterer nettsiden i `app/public`. React-koden ligger i `src/`. Express-rutene ligger i `app/server.js`, og databasekoden ligger i `app/tickets.js`.
 
 Stjernebakgrunnen på klientsiden bruker bilder fra [Nortivo](https://nortivo.no/). Animasjonene følger innstillingen for redusert bevegelse. Lisensen til skrifttypen Inter ligger i [src/assets](src/assets/OFL-Inter.txt).
 

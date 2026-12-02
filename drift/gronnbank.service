@@ -6,6 +6,7 @@ Requires=postgresql.service
 [Service]
 User=gronnbank
 WorkingDirectory=/opt/gronnbank
+Environment=NODE_ENV=production
 Environment=PORT=3000
 Environment=ADMIN_PORT=3001
 Environment=PGHOST=/var/run/postgresql

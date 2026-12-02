@@ -23,8 +23,8 @@ if [[ ! -f "$app/migrate-sqlite.js" || ! -f "$app/public/index.html" ]]; then
     echo 'Pakk ut prosjektpakken, eller bygg React-appen med npm run build først.'
     exit 1
 fi
-if [[ ! -f "$dependencies/pg/package.json" ]]; then
-    echo 'Kjør npm ci --omit=dev fra prosjektmappa for å installere pg.'
+if [[ ! -f "$dependencies/express/package.json" || ! -f "$dependencies/pg/package.json" ]]; then
+    echo 'Kjør npm ci --omit=dev fra prosjektmappa for å installere Express og pg.'
     exit 1
 fi
 
